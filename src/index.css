@@ -795,3 +795,41 @@ select.input-field {
   margin: 0 auto;
   padding: 24px 20px;
 }
+
+/* ===========================
+   PRINT STYLES
+=========================== */
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .sidebar, .btn, .page-header p, .print-hide {
+    display: none !important;
+  }
+  .main-content {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .table-container {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  table {
+    border: 1px solid #ccc;
+  }
+  th, td {
+    border: 1px solid #ccc !important;
+    padding: 8px !important;
+    color: black !important;
+  }
+  .page-header h2 {
+    text-align: center;
+    font-size: 24px;
+    margin-bottom: 20px;
+  }
+  @page {
+    margin: 1cm;
+  }
+}

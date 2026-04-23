@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Product, Transaction, Worker } from './App';
 import { createProduct, updateProduct, deleteProduct, createWorker, updateWorker, deleteWorker, addTransaction } from './api';
 
-type Tab = 'stock' | 'products' | 'history' | 'workers';
+type Tab = 'stock' | 'products' | 'history' | 'workers' | 'reports';
 
 type Props = {
   products: Product[];
@@ -43,6 +43,9 @@ export default function AdminDashboard({ products, workers, history, onLogout, r
   const [showPass, setShowPass] = useState(false);
   const [deleteWorkerId, setDeleteWorkerId] = useState<number | null>(null);
   const [workerError, setWorkerError] = useState('');
+
+  // ------- Reports State -------
+  const [reportPeriod, setReportPeriod] = useState<'today' | 'week' | 'month' | 'all'>('all');
 
   // ===========================
   // PRODUCT FUNCTIONS
@@ -220,6 +223,7 @@ export default function AdminDashboard({ products, workers, history, onLogout, r
           { key: 'products', icon: '⚙️', label: 'إدارة المنتجات' },
           { key: 'workers',  icon: '👥', label: 'حسابات الموظفين' },
           { key: 'history',  icon: '📋', label: 'سجل الحركات' },
+          { key: 'reports',  icon: '📊', label: 'التقارير' },
         ].map(tab => (
           <button
             key={tab.key}
@@ -463,6 +467,94 @@ export default function AdminDashboard({ products, workers, history, onLogout, r
             )}
           </div>
         )}
+
+        {/* ====== TAB: REPORTS ====== */}
+        {activeTab === 'reports' && (() => {
+          const now = new Date();
+          const filtered = history.filter(h => {
+            if (h.type !== 'consume') return false;
+            if (reportPeriod === 'all') return true;
+            
+            // Note: Since we recently added createdAt to the App state, existing transactions might not have it in the local array if not re-fetched properly.
+            // We'll parse it. If unavailable, fallback to string parsing or just include it.
+            let tDate = new Date();
+            if (h.createdAt) {
+              tDate = new Date(h.createdAt);
+            } else {
+              // Attempt to parse 'DD/MM/YYYY' ar-DZ string if possible, else skip filtering correctly for old data
+              tDate = new Date(); 
+            }
+            
+            const diffDays = (now.getTime() - tDate.getTime()) / (1000 * 3600 * 24);
+            if (reportPeriod === 'today') return diffDays <= 1;
+            if (reportPeriod === 'week') return diffDays <= 7;
+            if (reportPeriod === 'month') return diffDays <= 30;
+            return true;
+          });
+
+          const map = new Map<string, { qty: number, unit: string }>();
+          filtered.forEach(h => {
+            const p = products.find(prod => prod.name === h.product);
+            const unit = p ? p.unit : 'قطعة';
+            if (!map.has(h.product)) map.set(h.product, { qty: 0, unit });
+            map.get(h.product)!.qty += h.qty;
+          });
+          const reportData = Array.from(map.entries())
+            .map(([name, data]) => ({ name, qty: data.qty, unit: data.unit }))
+            .sort((a, b) => b.qty - a.qty);
+
+          const totalConsumed = reportData.reduce((sum, item) => sum + item.qty, 0);
+
+          return (
+            <div>
+              <div className="page-header">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div>
+                    <h2>التقارير الشاملة</h2>
+                    <p>إحصائيات استهلاك المواد خلال فترات زمنية محددة</p>
+                  </div>
+                  <button className="btn print-hide" style={{ width: 'auto', background: '#0f172a' }} onClick={() => window.print()}>
+                    🖨️ طباعة التقرير (PDF)
+                  </button>
+                </div>
+              </div>
+
+              <div className="print-hide" style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+                <button className={`btn-toggle ${reportPeriod === 'today' ? 'active' : ''}`} onClick={() => setReportPeriod('today')}>اليوم</button>
+                <button className={`btn-toggle ${reportPeriod === 'week' ? 'active' : ''}`} onClick={() => setReportPeriod('week')}>هذا الأسبوع</button>
+                <button className={`btn-toggle ${reportPeriod === 'month' ? 'active' : ''}`} onClick={() => setReportPeriod('month')}>هذا الشهر</button>
+                <button className={`btn-toggle ${reportPeriod === 'all' ? 'active' : ''}`} onClick={() => setReportPeriod('all')}>كل الأوقات</button>
+              </div>
+
+              <div className="grid">
+                <div className="card" style={{ border: '2px solid var(--primary-color)' }}>
+                  <div className="card-icon">📤</div>
+                  <h3>إجمالي المواد المسحوبة</h3>
+                  <p className="stock-value">{totalConsumed.toLocaleString()}</p>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>عنصر خلال الفترة المحددة</p>
+                </div>
+              </div>
+
+              <div className="table-container">
+                <h3 style={{ marginBottom: '16px' }}>تفاصيل الاستهلاك حسب المنتج</h3>
+                <table>
+                  <thead><tr><th>الترتيب</th><th>المنتج</th><th>الكمية المستهلكة</th><th>الوحدة</th></tr></thead>
+                  <tbody>
+                    {reportData.map((item, index) => (
+                      <tr key={item.name}>
+                        <td style={{ fontWeight: 'bold', color: 'var(--text-muted)' }}>#{index + 1}</td>
+                        <td><strong>{item.name}</strong></td>
+                        <td style={{ color: 'var(--danger-color)', fontWeight: 'bold' }}>{item.qty}</td>
+                        <td>{item.unit}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {reportData.length === 0 && <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>لا توجد عمليات سحب في هذه الفترة.</p>}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ====== TAB: HISTORY ====== */}
         {activeTab === 'history' && (

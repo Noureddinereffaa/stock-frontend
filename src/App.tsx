@@ -24,6 +24,7 @@ export type Transaction = {
   qty: number;
   type: 'consume' | 'add';
   date: string;
+  createdAt?: string;
 };
 
 export type Worker = {
@@ -39,7 +40,10 @@ export type Worker = {
 // APP ROOT
 // =====================
 export default function App() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<any>(() => {
+    const saved = localStorage.getItem('session_user');
+    return saved ? JSON.parse(saved) : null;
+  });
   
   // Shared state from DB
   const [products, setProducts] = useState<Product[]>([]);
@@ -76,6 +80,7 @@ export default function App() {
       setLoading(true);
       const data = await apiLogin(credentials);
       setUser(data);
+      localStorage.setItem('session_user', JSON.stringify(data));
       return true;
     } catch (err) {
       console.error(err);
@@ -96,7 +101,7 @@ export default function App() {
           products={products}
           workers={workers}
           history={history}
-          onLogout={() => setUser(null)}
+          onLogout={() => { setUser(null); localStorage.removeItem('session_user'); }}
           refreshData={loadData}
         />
       ) : (
@@ -105,7 +110,7 @@ export default function App() {
           products={products}
           setProducts={setProducts}
           setHistory={setHistory}
-          onLogout={() => setUser(null)}
+          onLogout={() => { setUser(null); localStorage.removeItem('session_user'); }}
           refreshData={loadData}
         />
       )}
